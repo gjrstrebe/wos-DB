@@ -1,0 +1,942 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>WOS Player Database | Ask_TechDad</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Tesseract.js for client-side OCR screenshot parsing -->
+  <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: #0b1220;
+      color: #f1f5f9;
+      -webkit-tap-highlight-color: transparent;
+    }
+    /* Custom scrollbar for sleek dark theme */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #0b1220; }
+    ::-webkit-scrollbar-thumb { background: #2a3a5e; border-radius: 999px; }
+  </style>
+</head>
+<body class="min-h-screen pb-20 selection:bg-sky-500/30 selection:text-sky-200">
+
+  <!-- Sticky Top Navigation Bar -->
+  <header class="sticky top-0 z-30 bg-[#0b1220]/90 backdrop-blur-md border-b border-slate-800 px-4 py-3">
+    <div class="max-w-5xl mx-auto flex items-center justify-between gap-3">
+      <div class="flex items-center gap-2.5">
+        <div class="w-9 h-9 rounded-xl bg-sky-500/15 border border-sky-400/30 flex items-center justify-center text-lg">
+          ❄️
+        </div>
+        <div>
+          <div class="flex items-center gap-2">
+            <h1 class="text-base sm:text-lg font-bold tracking-tight text-white">WOS Player DB</h1>
+            <span id="syncBadge" class="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30">
+              In-Memory Session
+            </span>
+          </div>
+          <p class="text-xs text-slate-400 hidden sm:block">Alliance Roster, FC Progression &amp; SvS Readiness</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2">
+        <button onclick="openModal('cloudModal')" class="px-3 py-2 rounded-xl bg-slate-800/90 hover:bg-slate-700 border border-slate-700 text-xs sm:text-sm font-semibold text-slate-200 transition">
+          ☁️ Sync
+        </button>
+        <button onclick="openPlayerModal()" class="px-3.5 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 border border-sky-400/50 text-xs sm:text-sm font-semibold text-white shadow-lg shadow-sky-950/50 transition">
+          + Add Player
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-5xl mx-auto px-4 pt-4">
+    <!-- Alliance Summary KPIs -->
+    <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-4">
+      <div class="bg-[#131c31] border border-slate-800 rounded-2xl p-3.5">
+        <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Roster Count</div>
+        <div id="kpiCount" class="text-2xl font-extrabold text-sky-400 mt-1">0</div>
+      </div>
+      <div class="bg-[#131c31] border border-slate-800 rounded-2xl p-3.5">
+        <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Total Power</div>
+        <div id="kpiPower" class="text-2xl font-extrabold text-sky-400 mt-1">0M</div>
+      </div>
+      <div class="bg-[#131c31] border border-slate-800 rounded-2xl p-3.5">
+        <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Avg Furnace / FC</div>
+        <div id="kpiAvgFc" class="text-2xl font-extrabold text-amber-400 mt-1">-</div>
+      </div>
+      <div class="bg-[#131c31] border border-slate-800 rounded-2xl p-3.5">
+        <div class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Avg Attendance</div>
+        <div id="kpiAtt" class="text-2xl font-extrabold text-emerald-400 mt-1">0%</div>
+      </div>
+    </div>
+
+    <!-- Primary Tab Switcher -->
+    <div class="grid grid-cols-4 bg-[#131c31] border border-slate-800 rounded-2xl p-1 gap-1 mb-4">
+      <button class="tab-btn active py-2.5 px-2 rounded-xl text-xs sm:text-sm font-semibold transition bg-slate-800 text-white shadow" data-tab="roster" onclick="switchTab('roster')">
+        👥 Roster
+      </button>
+      <button class="tab-btn py-2.5 px-2 rounded-xl text-xs sm:text-sm font-semibold transition text-slate-400 hover:text-white" data-tab="attendance" onclick="switchTab('attendance')">
+        📅 Events
+      </button>
+      <button class="tab-btn py-2.5 px-2 rounded-xl text-xs sm:text-sm font-semibold transition text-slate-400 hover:text-white" data-tab="ocr" onclick="switchTab('ocr')">
+        📸 OCR Import
+      </button>
+      <button class="tab-btn py-2.5 px-2 rounded-xl text-xs sm:text-sm font-semibold transition text-slate-400 hover:text-white" data-tab="export" onclick="switchTab('export')">
+        📤 Export
+      </button>
+    </div>
+
+    <!-- TAB 1: ROSTER -->
+    <section id="tab-roster" class="panel block">
+      <div class="flex flex-wrap gap-2 mb-3">
+        <input type="search" id="searchInput" oninput="renderRoster()" placeholder="Search name, alias, FID, coords, or notes..."
+          class="flex-1 min-w-[200px] bg-[#131c31] border border-slate-700/80 rounded-xl px-3.5 py-2.5 text-sm text-white placeholder-slate-400 focus:outline-none focus:border-sky-500" />
+        <select id="filterRank" onchange="renderRoster()"
+          class="bg-[#131c31] border border-slate-700/80 rounded-xl px-3 py-2.5 text-sm text-slate-200 focus:outline-none focus:border-sky-500">
+          <option value="">All Ranks</option>
+          <option value="R5">R5</option>
+          <option value="R4">R4</option>
+          <option value="R3">R3</option>
+          <option value="R2">R2</option>
+          <option value="R1">R1</option>
+        </select>
+        <select id="filterRole" onchange="renderRoster()"
+          class="bg-[#131c31] border border-slate-700/80 rounded-xl px-3 py-2.5 text-sm text-slate-200 focus:outline-none focus:border-sky-500">
+          <option value="">All Roles</option>
+          <option value="Rally Lead">Rally Lead</option>
+          <option value="Garrison">Garrison</option>
+          <option value="Joiner">Joiner</option>
+          <option value="Farm">Farm / Alt</option>
+        </select>
+        <select id="sortBy" onchange="renderRoster()"
+          class="bg-[#131c31] border border-slate-700/80 rounded-xl px-3 py-2.5 text-sm text-slate-200 focus:outline-none focus:border-sky-500">
+          <option value="power">Sort: Power</option>
+          <option value="fc">Sort: FC Level</option>
+          <option value="kills">Sort: Kills</option>
+          <option value="attendance">Sort: Attendance %</option>
+        </select>
+      </div>
+      <div id="rosterList" class="grid gap-2.5"></div>
+    </section>
+
+    <!-- TAB 2: EVENT ATTENDANCE -->
+    <section id="tab-attendance" class="panel hidden">
+      <div class="bg-[#131c31] border border-slate-800 rounded-2xl p-3.5 mb-3 flex flex-wrap items-center gap-2.5">
+        <select id="eventSelect" onchange="renderAttendance()"
+          class="bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-sky-500">
+          <option value="Bear Trap">🐻 Bear Trap</option>
+          <option value="SvS Battle">⚔️ SvS Castle Battle</option>
+          <option value="SvS Prep">📦 SvS Prep Week</option>
+          <option value="Foundry">🏭 Foundry Battle</option>
+          <option value="Canyon Clash">🏔️ Canyon Clash</option>
+          <option value="Crazy Joe">🧨 Crazy Joe</option>
+        </select>
+        <input type="date" id="eventDate" onchange="renderAttendance()"
+          class="bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-sky-500" />
+        <button onclick="markAllAttendance(true)"
+          class="px-3 py-2 rounded-xl bg-emerald-600/20 hover:bg-emerald-600/30 border border-emerald-500/40 text-emerald-300 text-xs sm:text-sm font-semibold transition">
+          ✓ Mark All Present
+        </button>
+        <button onclick="copyEventRollCall()"
+          class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs sm:text-sm font-semibold transition">
+          📋 Copy Roll Call
+        </button>
+      </div>
+      <div id="attendanceList" class="grid gap-2"></div>
+    </section>
+
+    <!-- TAB 3: OCR SCREENSHOT IMPORT -->
+    <section id="tab-ocr" class="panel hidden">
+      <div onclick="document.getElementById('ocrFileInput').click()"
+        class="border-2 border-dashed border-slate-700 hover:border-sky-400 bg-[#131c31] rounded-2xl p-6 text-center cursor-pointer transition mb-4">
+        <div class="text-3xl mb-2">📸</div>
+        <div class="font-bold text-white text-sm sm:text-base">Tap to upload WOS Profile or Alliance Member screenshots</div>
+        <p class="text-slate-400 text-xs sm:text-sm mt-1 max-w-lg mx-auto">
+          Supports batch screenshots. Extracts Player Name, FID, Furnace/FC Level, Power (M/B), and Kills locally in your browser.
+        </p>
+        <input type="file" id="ocrFileInput" accept="image/*" multiple class="hidden" onchange="handleOcrFiles(this.files)" />
+      </div>
+
+      <div id="ocrProgressBar" class="hidden w-full h-2 bg-slate-800 rounded-full overflow-hidden mb-2">
+        <div id="ocrProgressFill" class="h-full w-0 bg-sky-400 transition-all duration-200"></div>
+      </div>
+      <div id="ocrStatus" class="text-xs text-slate-400 mb-3"></div>
+
+      <div id="ocrStagingHeader" class="hidden flex items-center justify-between mb-2.5">
+        <span class="font-bold text-sm text-white">Parsed Players Review Queue</span>
+        <div class="flex gap-2">
+          <button onclick="clearStaging()" class="px-3 py-1.5 rounded-xl bg-rose-500/15 border border-rose-500/40 text-rose-300 text-xs font-semibold">
+            Clear
+          </button>
+          <button onclick="commitStaging()" class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold">
+            💾 Save All to Roster
+          </button>
+        </div>
+      </div>
+      <div id="ocrStagingList" class="grid gap-2.5"></div>
+    </section>
+
+    <!-- TAB 4: EXPORT & SECURITY RULES -->
+    <section id="tab-export" class="panel hidden space-y-4">
+      <div class="bg-[#131c31] border border-slate-800 rounded-2xl p-4">
+        <h3 class="text-base font-bold text-white mb-2.5">Alliance Exports &amp; Discord Snapshots</h3>
+        <div class="flex flex-wrap gap-2 mb-3">
+          <button onclick="copyDiscordSummary()" class="px-3.5 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs sm:text-sm font-semibold">
+            📋 Copy Discord Roster Summary
+          </button>
+          <button onclick="downloadCsv()" class="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs sm:text-sm font-semibold">
+            ⬇️ Download CSV
+          </button>
+          <button onclick="exportJson()" class="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs sm:text-sm font-semibold">
+            💾 Export JSON Backup
+          </button>
+        </div>
+        <textarea id="exportPreview" rows="7" placeholder="Generated Discord summary or JSON backup will appear here..."
+          class="w-full bg-[#0b1220] border border-slate-800 rounded-xl p-3 font-mono text-xs text-slate-300 focus:outline-none focus:border-sky-500"></textarea>
+      </div>
+
+      <div class="bg-[#131c31] border border-slate-800 rounded-2xl p-4">
+        <h3 class="text-base font-bold text-white mb-1">Production Cloud Rules (No 30-Day Expiration)</h3>
+        <p class="text-xs text-slate-400 mb-2.5">
+          When connecting your cloud database, enable <strong>Anonymous Authentication</strong> and apply these rules so officer access never expires:
+        </p>
+        <pre class="bg-[#0b1220] border border-slate-800 rounded-xl p-3 text-xs text-sky-300 overflow-x-auto">rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /artifacts/{appId}/public/data/{collection}/{docId} {
+      allow read, write: if request.auth != null;
+    }
+  }
+}</pre>
+      </div>
+    </section>
+  </main>
+
+  <!-- ADD / EDIT PLAYER MODAL -->
+  <div id="playerModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/80 backdrop-blur-sm p-4">
+    <div class="bg-[#131c31] border border-slate-700 rounded-2xl w-full max-w-lg max-h-[90vh] overflow-y-auto p-5 shadow-2xl">
+      <h2 id="playerModalTitle" class="text-lg font-bold text-white mb-3">Add Player</h2>
+      <input type="hidden" id="editPlayerKey" />
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div>
+          <label class="block text-xs text-slate-400 mb-1">In-Game Name *</label>
+          <input type="text" id="pName" placeholder="e.g., Ask_TechDad"
+            class="w-full bg-[#0b1220] border border-slate-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-sky-500" />
+        </div>
+        <div>
+          <label class="block text-xs text-slate-400 mb-1">Player ID (FID)</label>
+          <input type="text" id="pFid" placeholder="e.g., 43360012"
+            class="w-full bg-[#0b1220] border border-slate-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-sky-500" />
+        </div>
+        <div>
+          <label class="block text-xs text-slate-400 mb-1">Alliance Rank</label>
+          <select id="pRank" class="w-full bg-[#0b1220] border border-slate-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-sky-500">
+            <option value="R5">R5 (Leader)</option>
+            <option value="R4">R4 (Officer)</option>
+            <option value="R3" selected>R3 (Core)</option>
+            <option value="R2">R2 (Member)</option>
+            <option value="R1">R1 (Recruit)</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-xs text-slate-400 mb-1">Furnace / FC Level</label>
+          <select id="pFc" class="w-full bg-[#0b1220] border border-slate-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-sky-500">
+            <option value="F28">F28</option>
+            <option value="F29">F29</option>
+            <option value="F30">F30</option>
+            <option value="FC1">FC1</option>
+            <option value="FC2">FC2</option>
+            <option value="FC3">FC3</option>
+            <option value="FC4">FC4</option>
+            <option value="FC5" selected>FC5</option>
+            <option value="FC6">FC6</option>
+            <option value="FC7">FC7</option>
+            <option value="FC8">FC8</option>
+            <option value="FC9">FC9</option>
+            <option value="FC10">FC10</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-xs text-slate-400 mb-1">Power (in Millions)</label>
+          <input type="number" step="0.1" id="pPower" placeholder="e.g., 158.4"
+            class="w-full bg-[#0b1220] border border-slate-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-sky-500" />
+        </div>
+        <div>
+          <label class="block text-xs text-slate-400 mb-1">Kills (in Millions)</label>
+          <input type="number" step="0.1" id="pKills" placeholder="e.g., 64.2"
+            class="w-full bg-[#0b1220] border border-slate-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-sky-500" />
+        </div>
+        <div>
+          <label class="block text-xs text-slate-400 mb-1">Combat Role</label>
+          <select id="pRole" class="w-full bg-[#0b1220] border border-slate-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-sky-500">
+            <option value="Rally Lead">Rally Lead</option>
+            <option value="Garrison">Garrison</option>
+            <option value="Joiner" selected>Joiner</option>
+            <option value="Farm">Farm / Alt</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-xs text-slate-400 mb-1">March Cap (Troops)</label>
+          <input type="number" id="pMarch" placeholder="e.g., 172000"
+            class="w-full bg-[#0b1220] border border-slate-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-sky-500" />
+        </div>
+        <div class="sm:col-span-2">
+          <label class="block text-xs text-slate-400 mb-1">City Coordinates (X, Y)</label>
+          <input type="text" id="pCoords" placeholder="e.g., X:612 Y:598 or 612, 598"
+            class="w-full bg-[#0b1220] border border-slate-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-sky-500" />
+        </div>
+        <div class="sm:col-span-2">
+          <label class="block text-xs text-slate-400 mb-1">Known Aliases (Past Names / Alts)</label>
+          <div class="flex gap-2">
+            <input type="text" id="pAliasInput" onkeydown="if(event.key==='Enter'){event.preventDefault();addModalAlias();}" placeholder="Type an alias and tap +..."
+              class="flex-1 bg-[#0b1220] border border-slate-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-sky-500" />
+            <button type="button" onclick="addModalAlias()"
+              class="px-3.5 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 border border-sky-400/50 text-white text-sm font-bold transition">
+              +
+            </button>
+          </div>
+          <div id="pAliasList" class="flex flex-wrap gap-1.5 mt-2"></div>
+        </div>
+        <div class="sm:col-span-2">
+          <label class="block text-xs text-slate-400 mb-1">Officer Notes / Hero Gear / Bear Squad</label>
+          <input type="text" id="pNotes" placeholder="e.g., Jessie/Jasser/Seo-yoon joiner, T11 unlocked"
+            class="w-full bg-[#0b1220] border border-slate-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-sky-500" />
+        </div>
+      </div>
+
+      <div class="flex items-center justify-end gap-2 mt-5">
+        <button id="deletePlayerBtn" onclick="deleteCurrentPlayer()"
+          class="hidden mr-auto px-3.5 py-2 rounded-xl bg-rose-500/15 border border-rose-500/40 text-rose-300 text-xs sm:text-sm font-semibold">
+          Delete
+        </button>
+        <button onclick="closeModal('playerModal')" class="px-4 py-2 rounded-xl bg-slate-800 text-slate-200 text-xs sm:text-sm font-semibold">
+          Cancel
+        </button>
+        <button onclick="savePlayerFromModal()" class="px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs sm:text-sm font-semibold">
+          Save Player
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- CLOUD SYNC CONFIG MODAL -->
+  <div id="cloudModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/80 backdrop-blur-sm p-4">
+    <div class="bg-[#131c31] border border-slate-700 rounded-2xl w-full max-w-lg p-5 shadow-2xl">
+      <h2 class="text-lg font-bold text-white mb-1">Multi-Officer Cloud Sync</h2>
+      <p class="text-xs text-slate-400 mb-3">
+        Paste your cloud web configuration JSON and Alliance Tag (e.g., <code class="text-sky-300">4336_ASS</code>) to sync live across all R4/R5 devices.
+      </p>
+      <div class="mb-3">
+        <label class="block text-xs text-slate-400 mb-1">Alliance Collection ID</label>
+        <input type="text" id="fbAllianceId" value="4336_ASS"
+          class="w-full bg-[#0b1220] border border-slate-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-sky-500" />
+      </div>
+      <div>
+        <label class="block text-xs text-slate-400 mb-1">Cloud Config JSON</label>
+        <textarea id="fbConfigJson" rows="6" placeholder='{"apiKey":"...","authDomain":"...","projectId":"..."}'
+          class="w-full bg-[#0b1220] border border-slate-700 rounded-xl p-3 font-mono text-xs text-slate-200 focus:outline-none focus:border-sky-500"></textarea>
+      </div>
+      <div class="flex items-center justify-end gap-2 mt-4">
+        <button onclick="disconnectCloud()" class="mr-auto px-3 py-2 rounded-xl bg-rose-500/15 border border-rose-500/40 text-rose-300 text-xs font-semibold">
+          In-Memory Mode
+        </button>
+        <button onclick="closeModal('cloudModal')" class="px-4 py-2 rounded-xl bg-slate-800 text-slate-200 text-xs font-semibold">
+          Close
+        </button>
+        <button onclick="connectCloud()" class="px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold">
+          Connect &amp; Sync
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 hidden bg-slate-900 border border-sky-400/60 text-white px-4 py-2 rounded-full text-xs sm:text-sm font-medium shadow-xl"></div>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import { getAuth, signInAnonymously } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import { getFirestore, collection, doc, setDoc, deleteDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+    const FC_SCORE = { F28:28, F29:29, F30:30, FC1:31, FC2:32, FC3:33, FC4:34, FC5:35, FC6:36, FC7:37, FC8:38, FC9:39, FC10:40 };
+    const SCORE_FC = Object.fromEntries(Object.entries(FC_SCORE).map(([k, v]) => [v, k]));
+
+    const DEMO_PLAYERS = [
+      { id: "p_1001", name: "Ask_TechDad", fid: "43360012", rank: "R4", fc: "FC5", power: 158.4, kills: 64.2, role: "Rally Lead", march: 172000, coords: "X:604 Y:592", aliases: ["TechDad", "ATD_Main"], notes: "SvS Radar & Rally Caller", attendance: { "2026-12-10|Bear Trap": true, "2026-12-12|SvS Battle": true } },
+      { id: "p_1002", name: "Passive Chaos", fid: "43360001", rank: "R5", fc: "FC6", power: 194.0, kills: 112.5, role: "Rally Lead", march: 185000, coords: "X:600 Y:600", aliases: ["ChaosLeader"], notes: "Primary Castle Rally Lead", attendance: { "2026-12-10|Bear Trap": true, "2026-12-12|SvS Battle": true } },
+      { id: "p_1003", name: "Dash", fid: "43360004", rank: "R4", fc: "FC5", power: 162.8, kills: 78.1, role: "Garrison", march: 174000, coords: "X:598 Y:603", aliases: ["Dash_4336"], notes: "Turret / Sunfire Garrison", attendance: { "2026-12-10|Bear Trap": true, "2026-12-12|SvS Battle": true } },
+      { id: "p_1004", name: "Brandella", fid: "43360019", rank: "R4", fc: "FC4", power: 131.2, kills: 41.0, role: "Joiner", march: 160000, coords: "X:609 Y:595", aliases: [], notes: "Fast Jessie/Jasser joiner", attendance: { "2026-12-10|Bear Trap": true, "2026-12-12|SvS Battle": false } },
+      { id: "p_1005", name: "FrostValkyrie", fid: "43360027", rank: "R3", fc: "FC3", power: 109.5, kills: 29.4, role: "Joiner", march: 151000, coords: "X:615 Y:588", aliases: ["Valkyrie"], notes: "Consistent Bear Trap & Crazy Joe", attendance: { "2026-12-10|Bear Trap": true, "2026-12-12|SvS Battle": true } }
+    ];
+
+    let players = [...DEMO_PLAYERS];
+    let stagedOcr = [];
+    let modalAliases = [];
+    let db = null;
+    let currentUser = null;
+    let unsubscribe = null;
+    let allianceId = "4336_ASS";
+
+    // Set event date input to today
+    const todayStr = new Date().toISOString().slice(0, 10);
+    document.getElementById("eventDate").value = todayStr;
+    // Align demo attendance dates with today so user sees live toggles immediately
+    players.forEach((p, idx) => {
+      p.attendance[`${todayStr}|Bear Trap`] = idx !== 3;
+    });
+
+    function showToast(msg) {
+      const el = document.getElementById("toast");
+      el.textContent = msg;
+      el.classList.remove("hidden");
+      clearTimeout(window._toastTimer);
+      window._toastTimer = setTimeout(() => el.classList.add("hidden"), 2600);
+    }
+
+    function copyTextSafe(text) {
+      const ta = document.createElement("textarea");
+      ta.value = text;
+      ta.style.position = "fixed";
+      ta.style.left = "-9999px";
+      document.body.appendChild(ta);
+      ta.select();
+      try {
+        document.execCommand("copy");
+      } catch (e) {
+        console.warn("Clipboard copy fallback", e);
+      }
+      document.body.removeChild(ta);
+    }
+
+    async function persistPlayer(player) {
+      if (db && currentUser) {
+        try {
+          const appId = typeof __app_id !== "undefined" ? __app_id : "wos-player-db";
+          await setDoc(doc(db, "artifacts", appId, "public", "data", `roster_${allianceId}`, player.id), player, { merge: true });
+          return;
+        } catch (err) {
+          console.error("Cloud write error:", err);
+          showToast("Cloud sync failed — updated locally");
+        }
+      }
+      const idx = players.findIndex(p => p.id === player.id);
+      if (idx >= 0) players[idx] = player;
+      else players.push(player);
+      renderAll();
+    }
+
+    async function removePlayer(id) {
+      if (db && currentUser) {
+        try {
+          const appId = typeof __app_id !== "undefined" ? __app_id : "wos-player-db";
+          await deleteDoc(doc(db, "artifacts", appId, "public", "data", `roster_${allianceId}`, id));
+          return;
+        } catch (err) {
+          console.error("Cloud delete error:", err);
+        }
+      }
+      players = players.filter(p => p.id !== id);
+      renderAll();
+    }
+
+    function calcAttendancePct(p) {
+      const entries = Object.values(p.attendance || {});
+      if (!entries.length) return 100;
+      const present = entries.filter(Boolean).length;
+      return Math.round((present / entries.length) * 100);
+    }
+
+    function renderAll() {
+      updateKpis();
+      renderRoster();
+      renderAttendance();
+    }
+
+    function updateKpis() {
+      document.getElementById("kpiCount").textContent = players.length;
+      const totalPow = players.reduce((s, p) => s + (Number(p.power) || 0), 0);
+      document.getElementById("kpiPower").textContent = totalPow >= 1000
+        ? (totalPow / 1000).toFixed(2) + "B"
+        : totalPow.toFixed(1) + "M";
+
+      if (players.length) {
+        const avgScore = Math.round(players.reduce((s, p) => s + (FC_SCORE[p.fc] || 30), 0) / players.length);
+        document.getElementById("kpiAvgFc").textContent = SCORE_FC[avgScore] || "FC3";
+        const avgAtt = Math.round(players.reduce((s, p) => s + calcAttendancePct(p), 0) / players.length);
+        document.getElementById("kpiAtt").textContent = avgAtt + "%";
+      } else {
+        document.getElementById("kpiAvgFc").textContent = "-";
+        document.getElementById("kpiAtt").textContent = "0%";
+      }
+    }
+
+    window.renderRoster = function() {
+      const q = document.getElementById("searchInput").value.toLowerCase().trim();
+      const fRank = document.getElementById("filterRank").value;
+      const fRole = document.getElementById("filterRole").value;
+      const sort = document.getElementById("sortBy").value;
+
+      const filtered = players.filter(p => {
+        if (fRank && p.rank !== fRank) return false;
+        if (fRole && p.role !== fRole) return false;
+        const aliasBlob = (p.aliases || []).join(" ");
+        if (q && !`${p.name} ${aliasBlob} ${p.fid || ""} ${p.coords || ""} ${p.notes || ""}`.toLowerCase().includes(q)) return false;
+        return true;
+      }).sort((a, b) => {
+        if (sort === "fc") return (FC_SCORE[b.fc] || 0) - (FC_SCORE[a.fc] || 0);
+        if (sort === "kills") return (b.kills || 0) - (a.kills || 0);
+        if (sort === "attendance") return calcAttendancePct(b) - calcAttendancePct(a);
+        return (b.power || 0) - (a.power || 0);
+      });
+
+      const list = document.getElementById("rosterList");
+      if (!filtered.length) {
+        list.innerHTML = `<div class="bg-[#131c31] border border-slate-800 rounded-2xl p-6 text-center text-sm text-slate-400">No matching players found.</div>`;
+        return;
+      }
+
+      list.innerHTML = filtered.map(p => {
+        const attPct = calcAttendancePct(p);
+        const rankStyle = (p.rank === "R5" || p.rank === "R4")
+          ? "text-sky-300 border-sky-500/40 bg-sky-500/10"
+          : "text-slate-300 border-slate-700 bg-slate-800";
+        const roleStyle = p.role === "Rally Lead"
+          ? "text-rose-300 border-rose-500/40 bg-rose-500/10"
+          : p.role === "Garrison"
+            ? "text-violet-300 border-violet-500/40 bg-violet-500/10"
+            : "text-slate-300 border-slate-700 bg-slate-800";
+
+        return `
+          <div class="bg-[#131c31] border border-slate-800 hover:border-slate-700 rounded-2xl p-3.5 flex items-center justify-between gap-3 transition">
+            <div class="min-w-0">
+              <div class="flex flex-wrap items-center gap-1.5 mb-1.5">
+                <span class="font-bold text-white text-sm sm:text-base truncate">${escapeHtml(p.name)}</span>
+                <span class="text-[11px] font-bold px-2 py-0.5 rounded-md border ${rankStyle}">${p.rank}</span>
+                <span class="text-[11px] font-bold px-2 py-0.5 rounded-md border text-amber-300 border-amber-500/40 bg-amber-500/10">${p.fc}</span>
+                <span class="text-[11px] font-bold px-2 py-0.5 rounded-md border ${roleStyle}">${p.role || "Joiner"}</span>
+                ${p.fid ? `<span class="text-xs text-slate-400">#${escapeHtml(p.fid)}</span>` : ""}
+              </div>
+              <div class="flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-400">
+                <span>⚡ Power: <strong class="text-slate-100">${Number(p.power || 0).toFixed(1)}M</strong></span>
+                <span>💀 Kills: <strong class="text-slate-100">${Number(p.kills || 0).toFixed(1)}M</strong></span>
+                <span>🛡️ March: <strong class="text-slate-100">${p.march ? Number(p.march).toLocaleString() : "-"}</strong></span>
+                ${p.coords ? `<span>📍 Coords: <strong class="text-sky-300">${escapeHtml(p.coords)}</strong></span>` : ""}
+                <span>📅 Att: <strong class="text-emerald-400">${attPct}%</strong></span>
+              </div>
+              ${p.notes ? `<div class="text-xs text-slate-400 mt-1.5 truncate">📝 ${escapeHtml(p.notes)}</div>` : ""}
+            </div>
+            <button onclick="openPlayerModal('${p.id}')" class="shrink-0 px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-slate-200 transition">
+              Edit
+            </button>
+          </div>
+        `;
+      }).join("");
+    };
+
+    window.renderAttendance = function() {
+      const ev = document.getElementById("eventSelect").value;
+      const dt = document.getElementById("eventDate").value;
+      const key = `${dt}|${ev}`;
+      const sorted = [...players].sort((a, b) => (b.power || 0) - (a.power || 0));
+
+      document.getElementById("attendanceList").innerHTML = sorted.map(p => {
+        const isPresent = Boolean((p.attendance || {})[key]);
+        const btnClasses = isPresent
+          ? "bg-emerald-500/20 border-emerald-500/50 text-emerald-300"
+          : "bg-rose-500/10 border-rose-500/40 text-rose-300";
+
+        return `
+          <div class="bg-[#131c31] border border-slate-800 rounded-xl px-3.5 py-2.5 flex items-center justify-between gap-3">
+            <div>
+              <div class="flex items-center gap-2">
+                <strong class="text-sm text-white">${escapeHtml(p.name)}</strong>
+                <span class="text-[11px] font-bold px-2 py-0.5 rounded-md border text-amber-300 border-amber-500/40 bg-amber-500/10">${p.fc}</span>
+              </div>
+              <div class="text-xs text-slate-400 mt-0.5">
+                Overall Attendance: ${calcAttendancePct(p)}% • ${Number(p.power || 0).toFixed(1)}M
+              </div>
+            </div>
+            <button onclick="toggleAttendance('${p.id}', '${key}')" class="min-w-[100px] py-2 px-3 rounded-xl border text-xs font-bold transition ${btnClasses}">
+              ${isPresent ? "✓ Present" : "✕ Absent"}
+            </button>
+          </div>
+        `;
+      }).join("");
+    };
+
+    window.toggleAttendance = async function(playerId, eventKey) {
+      const p = players.find(x => x.id === playerId);
+      if (!p) return;
+      const next = { ...(p.attendance || {}) };
+      next[eventKey] = !next[eventKey];
+      await persistPlayer({ ...p, attendance: next });
+    };
+
+    window.markAllAttendance = async function(state) {
+      const ev = document.getElementById("eventSelect").value;
+      const dt = document.getElementById("eventDate").value;
+      const key = `${dt}|${ev}`;
+      for (const p of players) {
+        const next = { ...(p.attendance || {}), [key]: state };
+        await persistPlayer({ ...p, attendance: next });
+      }
+      showToast(`Marked all players ${state ? "Present" : "Absent"}`);
+    };
+
+    window.copyEventRollCall = function() {
+      const ev = document.getElementById("eventSelect").value;
+      const dt = document.getElementById("eventDate").value;
+      const key = `${dt}|${ev}`;
+      const present = players.filter(p => (p.attendance || {})[key]).map(p => p.name);
+      const txt = `📋 **${ev} Roll Call (${dt})** — ${present.length}/${players.length} Present:\n${present.join(", ") || "None logged"}`;
+      copyTextSafe(txt);
+      showToast("Roll call copied to clipboard!");
+    };
+
+    // OCR SCREENSHOT PARSING
+    window.handleOcrFiles = async function(fileList) {
+      if (!fileList || !fileList.length) return;
+      const bar = document.getElementById("ocrProgressBar");
+      const fill = document.getElementById("ocrProgressFill");
+      const status = document.getElementById("ocrStatus");
+      bar.classList.remove("hidden");
+
+      for (let i = 0; i < fileList.length; i++) {
+        const file = fileList[i];
+        status.textContent = `Scanning screenshot ${i + 1} of ${fileList.length}: ${file.name}...`;
+        fill.style.width = `${Math.round(((i + 0.5) / fileList.length) * 100)}%`;
+
+        try {
+          const { data: { text } } = await Tesseract.recognize(file, "eng");
+          const parsed = parseWosOcrText(text);
+          stagedOcr.push(...parsed);
+        } catch (err) {
+          console.error(err);
+          showToast(`OCR failed on ${file.name}`);
+        }
+      }
+
+      fill.style.width = "100%";
+      status.textContent = `Scan complete — ${stagedOcr.length} player record(s) staged for review.`;
+      renderStaging();
+    };
+
+    function parseWosOcrText(rawText) {
+      const lines = rawText.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+      const idMatch = rawText.match(/(?:ID|FID)[:\s#]*(\d{6,12})/i);
+      const fcMatch = rawText.match(/\b(FC\s?\d{1,2}|F\s?30|Lv\.?\s?30)\b/i);
+      const powerMatches = [...rawText.matchAll(/(\d{1,4}(?:\.\d{1,2})?)\s*([MB])\b/gi)];
+
+      const skipWords = /^(chief|power|kills|alliance|furnace|state|troops|id|rank|online|offline)$/i;
+      const nameLine = lines.find(l => l.length >= 3 && l.length <= 22 && !skipWords.test(l) && !/^\d/.test(l)) || "Scanned_Chief";
+
+      let powerVal = 0;
+      let killsVal = 0;
+      if (powerMatches.length >= 1) {
+        const num = parseFloat(powerMatches[0][1]);
+        powerVal = powerMatches[0][2].toUpperCase() === "B" ? num * 1000 : num;
+      }
+      if (powerMatches.length >= 2) {
+        const num = parseFloat(powerMatches[1][1]);
+        killsVal = powerMatches[1][2].toUpperCase() === "B" ? num * 1000 : num;
+      }
+
+      let fcNorm = "FC3";
+      if (fcMatch) {
+        const cleaned = fcMatch[1].toUpperCase().replace(/\s+/g, "");
+        fcNorm = cleaned.startsWith("LV") ? "F30" : cleaned;
+      }
+
+      return [{
+        tempId: "ocr_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6),
+        name: nameLine.replace(/[^\w\s-]/g, "").trim() || "Scanned_Player",
+        fid: idMatch ? idMatch[1] : "",
+        rank: "R3",
+        fc: FC_SCORE[fcNorm] ? fcNorm : "FC3",
+        power: powerVal,
+        kills: killsVal,
+        role: "Joiner"
+      }];
+    }
+
+    window.renderStaging = function() {
+      const header = document.getElementById("ocrStagingHeader");
+      const container = document.getElementById("ocrStagingList");
+      if (stagedOcr.length) header.classList.remove("hidden");
+      else header.classList.add("hidden");
+
+      container.innerHTML = stagedOcr.map((item, idx) => `
+        <div class="bg-[#131c31] border border-slate-800 rounded-xl p-3 grid grid-cols-2 sm:grid-cols-6 gap-2 items-center">
+          <input type="text" value="${escapeHtml(item.name)}" onchange="stagedOcr[${idx}].name=this.value" placeholder="Name"
+            class="bg-[#0b1220] border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white" />
+          <input type="text" value="${escapeHtml(item.fid)}" onchange="stagedOcr[${idx}].fid=this.value" placeholder="Player ID"
+            class="bg-[#0b1220] border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white" />
+          <select onchange="stagedOcr[${idx}].fc=this.value"
+            class="bg-[#0b1220] border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white">
+            ${Object.keys(FC_SCORE).map(fc => `<option value="${fc}" ${item.fc === fc ? "selected" : ""}>${fc}</option>`).join("")}
+          </select>
+          <input type="number" step="0.1" value="${item.power}" onchange="stagedOcr[${idx}].power=parseFloat(this.value)||0" placeholder="Power (M)"
+            class="bg-[#0b1220] border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white" />
+          <input type="number" step="0.1" value="${item.kills}" onchange="stagedOcr[${idx}].kills=parseFloat(this.value)||0" placeholder="Kills (M)"
+            class="bg-[#0b1220] border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white" />
+          <button onclick="stagedOcr.splice(${idx},1); renderStaging();"
+            class="px-2.5 py-1.5 rounded-lg bg-rose-500/15 border border-rose-500/40 text-rose-300 text-xs font-semibold">
+            Remove
+          </button>
+        </div>
+      `).join("");
+    };
+    window.stagedOcr = stagedOcr;
+
+    window.clearStaging = function() {
+      stagedOcr.length = 0;
+      renderStaging();
+    };
+
+    window.commitStaging = async function() {
+      for (const item of stagedOcr) {
+        const existing = players.find(p => (item.fid && p.fid === item.fid) || p.name.toLowerCase() === item.name.toLowerCase());
+        const record = {
+          id: existing ? existing.id : "p_" + Date.now() + "_" + Math.random().toString(36).slice(2, 5),
+          name: item.name,
+          fid: item.fid || (existing ? existing.fid : ""),
+          rank: existing ? existing.rank : item.rank,
+          fc: item.fc,
+          power: item.power || (existing ? existing.power : 0),
+          kills: item.kills || (existing ? existing.kills : 0),
+          role: existing ? existing.role : item.role,
+          march: existing ? existing.march : 0,
+          coords: existing ? (existing.coords || "") : "",
+          aliases: existing ? (existing.aliases || []) : [],
+          notes: existing ? existing.notes : "Imported via OCR",
+          attendance: existing ? (existing.attendance || {}) : {}
+        };
+        await persistPlayer(record);
+      }
+      const count = stagedOcr.length;
+      stagedOcr.length = 0;
+      renderStaging();
+      switchTab("roster");
+      showToast(`Saved ${count} player(s) to roster!`);
+    };
+
+    // NAVIGATION & MODALS
+    window.switchTab = function(tabName) {
+      document.querySelectorAll(".tab-btn").forEach(b => {
+        const active = b.dataset.tab === tabName;
+        b.classList.toggle("bg-slate-800", active);
+        b.classList.toggle("text-white", active);
+        b.classList.toggle("shadow", active);
+        b.classList.toggle("text-slate-400", !active);
+      });
+      document.querySelectorAll(".panel").forEach(p => {
+        p.classList.toggle("hidden", p.id !== "tab-" + tabName);
+      });
+    };
+
+    window.openModal = function(id) {
+      const m = document.getElementById(id);
+      m.classList.remove("hidden");
+      m.classList.add("flex");
+    };
+
+    window.closeModal = function(id) {
+      const m = document.getElementById(id);
+      m.classList.add("hidden");
+      m.classList.remove("flex");
+    };
+
+    window.openPlayerModal = function(playerId = "") {
+      const p = players.find(x => x.id === playerId);
+      document.getElementById("playerModalTitle").textContent = p ? `Edit ${p.name}` : "Add Player";
+      document.getElementById("editPlayerKey").value = p ? p.id : "";
+      document.getElementById("pName").value = p ? p.name : "";
+      document.getElementById("pFid").value = p ? (p.fid || "") : "";
+      document.getElementById("pRank").value = p ? p.rank : "R3";
+      document.getElementById("pFc").value = p ? p.fc : "FC4";
+      document.getElementById("pPower").value = p ? p.power : "";
+      document.getElementById("pKills").value = p ? p.kills : "";
+      document.getElementById("pRole").value = p ? (p.role || "Joiner") : "Joiner";
+      document.getElementById("pMarch").value = p ? (p.march || "") : "";
+      document.getElementById("pCoords").value = p ? (p.coords || "") : "";
+      document.getElementById("pAliasInput").value = "";
+      modalAliases = p && Array.isArray(p.aliases) ? [...p.aliases] : [];
+      renderModalAliases();
+      document.getElementById("pNotes").value = p ? (p.notes || "") : "";
+      const delBtn = document.getElementById("deletePlayerBtn");
+      if (p) delBtn.classList.remove("hidden");
+      else delBtn.classList.add("hidden");
+      openModal("playerModal");
+    };
+
+    window.renderModalAliases = function() {
+      const container = document.getElementById("pAliasList");
+      if (!modalAliases.length) {
+        container.innerHTML = `<span class="text-[11px] text-slate-500">No known aliases recorded.</span>`;
+        return;
+      }
+      container.innerHTML = modalAliases.map((alias, idx) => `
+        <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-800 border border-slate-700 text-xs text-slate-200">
+          <span>${escapeHtml(alias)}</span>
+          <button type="button" onclick="removeModalAlias(${idx})" class="text-slate-400 hover:text-rose-400 font-bold leading-none">&times;</button>
+        </span>
+      `).join("");
+    };
+
+    window.addModalAlias = function() {
+      const input = document.getElementById("pAliasInput");
+      const val = input.value.trim();
+      if (!val) return;
+      if (!modalAliases.some(a => a.toLowerCase() === val.toLowerCase())) {
+        modalAliases.push(val);
+        renderModalAliases();
+      }
+      input.value = "";
+      input.focus();
+    };
+
+    window.removeModalAlias = function(idx) {
+      modalAliases.splice(idx, 1);
+      renderModalAliases();
+    };
+
+    window.savePlayerFromModal = async function() {
+      const name = document.getElementById("pName").value.trim();
+      if (!name) { showToast("Player name is required"); return; }
+      // Capture any typed alias in the box even if user didn't tap + before saving
+      const pendingAlias = document.getElementById("pAliasInput").value.trim();
+      if (pendingAlias && !modalAliases.some(a => a.toLowerCase() === pendingAlias.toLowerCase())) {
+        modalAliases.push(pendingAlias);
+      }
+      const existingId = document.getElementById("editPlayerKey").value;
+      const existing = players.find(x => x.id === existingId);
+
+      const record = {
+        id: existingId || "p_" + Date.now(),
+        name,
+        fid: document.getElementById("pFid").value.trim(),
+        rank: document.getElementById("pRank").value,
+        fc: document.getElementById("pFc").value,
+        power: parseFloat(document.getElementById("pPower").value) || 0,
+        kills: parseFloat(document.getElementById("pKills").value) || 0,
+        role: document.getElementById("pRole").value,
+        march: parseInt(document.getElementById("pMarch").value, 10) || 0,
+        coords: document.getElementById("pCoords").value.trim(),
+        aliases: [...modalAliases],
+        notes: document.getElementById("pNotes").value.trim(),
+        attendance: existing ? (existing.attendance || {}) : {}
+      };
+
+      await persistPlayer(record);
+      closeModal("playerModal");
+      showToast(`Saved ${name}`);
+    };
+
+    window.deleteCurrentPlayer = async function() {
+      const id = document.getElementById("editPlayerKey").value;
+      if (!id) return;
+      await removePlayer(id);
+      closeModal("playerModal");
+      showToast("Player removed");
+    };
+
+    // MULTI-OFFICER CLOUD SYNC
+    window.connectCloud = async function() {
+      const raw = document.getElementById("fbConfigJson").value.trim();
+      const aId = document.getElementById("fbAllianceId").value.trim() || "4336_ASS";
+      try {
+        const cfg = JSON.parse(raw);
+        const app = initializeApp(cfg, "wos-sync-" + Date.now());
+        const auth = getAuth(app);
+        const cred = await signInAnonymously(auth);
+        currentUser = cred.user;
+        db = getFirestore(app);
+        allianceId = aId;
+
+        if (unsubscribe) unsubscribe();
+        const appId = typeof __app_id !== "undefined" ? __app_id : "wos-player-db";
+        const colRef = collection(db, "artifacts", appId, "public", "data", `roster_${allianceId}`);
+        unsubscribe = onSnapshot(colRef, (snap) => {
+          players = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+          renderAll();
+        }, (err) => {
+          console.error(err);
+          showToast("Sync listener error — check database rules");
+        });
+
+        const badge = document.getElementById("syncBadge");
+        badge.textContent = `Live: ${allianceId}`;
+        badge.className = "text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30";
+        closeModal("cloudModal");
+        showToast(`Connected to ${allianceId} live roster!`);
+      } catch (err) {
+        console.error(err);
+        showToast("Invalid config JSON or connection failed");
+      }
+    };
+
+    window.disconnectCloud = function() {
+      if (unsubscribe) unsubscribe();
+      db = null;
+      currentUser = null;
+      const badge = document.getElementById("syncBadge");
+      badge.textContent = "In-Memory Session";
+      badge.className = "text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30";
+      closeModal("cloudModal");
+      renderAll();
+      showToast("Switched to In-Memory session");
+    };
+
+    // EXPORTS
+    window.copyDiscordSummary = function() {
+      const sorted = [...players].sort((a, b) => (b.power || 0) - (a.power || 0));
+      const lines = sorted.map((p, i) => `${i + 1}. **[${p.rank}] ${p.name}** (${p.fc}) — ${Number(p.power).toFixed(1)}M | ${p.role} | Att: ${calcAttendancePct(p)}%`);
+      const out = `❄️ **Alliance Roster Snapshot (${allianceId})**\n` + lines.join("\n");
+      document.getElementById("exportPreview").value = out;
+      copyTextSafe(out);
+      showToast("Discord summary copied!");
+    };
+
+    window.downloadCsv = function() {
+      const headers = ["Name", "Aliases", "FID", "Rank", "FC", "Power_M", "Kills_M", "Role", "MarchCap", "Coords", "AttendancePct", "Notes"];
+      const rows = players.map(p => [
+        `"${(p.name || "").replace(/"/g, '""')}"`,
+        `"${((p.aliases || []).join("; ")).replace(/"/g, '""')}"`,
+        p.fid || "",
+        p.rank || "",
+        p.fc || "",
+        p.power || 0,
+        p.kills || 0,
+        p.role || "",
+        p.march || 0,
+        `"${(p.coords || "").replace(/"/g, '""')}"`,
+        calcAttendancePct(p),
+        `"${(p.notes || "").replace(/"/g, '""')}"`
+      ].join(","));
+      const csv = [headers.join(","), ...rows].join("\n");
+      const blob = new Blob([csv], { type: "text/csv" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = `wos_roster_${allianceId}.csv`;
+      a.click();
+    };
+
+    window.exportJson = function() {
+      const json = JSON.stringify(players, null, 2);
+      document.getElementById("exportPreview").value = json;
+      copyTextSafe(json);
+      showToast("JSON backup copied!");
+    };
+
+    function escapeHtml(str) {
+      return String(str || "").replace(/[&<>"']/g, m => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[m]));
+    }
+
+    renderAll();
+  </script>
+</body>
+</html>
